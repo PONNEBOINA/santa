@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: secret-santa-2026
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn -w 1 -b 0.0.0.0:$PORT "app:app" --preload
+    envVars:
+      - key: MONGO_URI
+        sync: false          # paste your Atlas connection string here in Render dashboard
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true

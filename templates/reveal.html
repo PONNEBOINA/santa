@@ -1,0 +1,445 @@
+{% extends "base.html" %}
+{% block title %}Spin the Wheel – Christmas Secret Santa 2026{% endblock %}
+
+{% block content %}
+<div class="deco-top" id="deco">🎅</div>
+
+<!-- Not-auth gate -->
+<div id="gate-unregistered" class="card" style="max-width:500px; text-align:center; display:none;">
+  <p style="color:var(--gold-light); font-size:1.1rem; font-weight:600; margin-bottom:1rem;">
+    You need to register first!
+  </p>
+  <a href="/" class="btn btn-primary">← Register Now</a>
+</div>
+
+<!-- Too early gate -->
+<div id="gate-early" class="card" style="max-width:500px; text-align:center; display:none;">
+  <p style="color:var(--gold-light); font-size:1.1rem; font-weight:600; margin-bottom:1rem;">
+    The reveal isn't open yet!
+  </p>
+  <a href="/countdown" class="btn btn-green">← Back to Countdown</a>
+</div>
+
+<!-- No assignments gate -->
+<div id="gate-no-assignments" class="card" style="max-width:500px; text-align:center; display:none;">
+  <p style="color:var(--gold-light); font-size:1.1rem; font-weight:600; margin-bottom:1rem;">
+    ⏳ Assignments are still being prepared. Come back soon!
+  </p>
+  <a href="/countdown" class="btn btn-green">← Back to Countdown</a>
+</div>
+
+<!-- Main reveal section -->
+<div id="reveal-main" style="display:none; width:100%; max-width:700px;">
+  <h1 id="main-heading">It's Time to Reveal Your Secret Santa! 🎅</h1>
+  <p class="subtitle" id="main-sub">Hello, <strong id="user-name"></strong>! Spin the wheel to find out who you'll be Secret Santa for!</p>
+
+  <!-- Wheel canvas -->
+  <div style="position:relative; display:flex; justify-content:center; align-items:center; margin:1.5rem 0;">
+    <!-- Pointer -->
+    <div id="pointer" style="
+      position:absolute; top:0; left:50%;
+      transform:translateX(-50%) translateY(0);
+      width:0; height:0;
+      border-left:14px solid transparent;
+      border-right:14px solid transparent;
+      border-top:28px solid var(--gold);
+      filter:drop-shadow(0 2px 6px rgba(0,0,0,.5));
+      z-index:10;
+    "></div>
+    <canvas id="wheel-canvas" width="460" height="460"
+      style="border-radius:50%; box-shadow:0 0 40px rgba(255,215,0,.35); max-width:90vw; max-height:90vw;">
+    </canvas>
+  </div>
+
+  <!-- Spin button -->
+  <div style="text-align:center; margin-bottom:1.5rem;">
+    <button id="spin-btn" class="btn btn-primary"
+      style="font-size:1.2rem; padding:1rem 3rem; border-radius:50px;">
+      🎡 SPIN
+    </button>
+    <div class="spinner" id="spin-spinner" style="margin:.8rem auto 0;"></div>
+  </div>
+
+  <!-- Result card (hidden until spin) -->
+  <div id="result-card" class="card" style="display:none; text-align:center;">
+    <div style="font-size:2.8rem; margin-bottom:.5rem;">🎁</div>
+    <p style="font-size:1.3rem; font-weight:700; color:var(--gold-light); line-height:1.4;">
+      Your Secret Santa recipient is:<br/>
+      <span id="result-name" style="color:var(--gold); font-size:1.6rem;"></span>
+    </p>
+    <div style="margin-top:1.5rem;">
+      <button id="wishlist-btn" class="btn btn-gold"
+        style="font-size:1rem; padding:.9rem 2rem;">
+        View Their Wishlist ❤️
+      </button>
+    </div>
+  </div>
+
+  <!-- Wishlist card -->
+  <div id="wishlist-card" class="card" style="display:none; margin-top:1.2rem;">
+    <div style="display:flex; align-items:center; gap:.8rem; margin-bottom:1rem;">
+      <span style="font-size:2rem;">💌</span>
+      <div>
+        <p style="font-weight:700; color:var(--gold-light); font-size:1rem;">
+          <span id="wl-name"></span>'s Wishlist
+        </p>
+      </div>
+    </div>
+    <div id="wl-text" style="
+      background:rgba(255,255,255,.07);
+      border:1px solid rgba(255,255,255,.15);
+      border-radius:12px;
+      padding:1rem 1.2rem;
+      white-space:pre-wrap;
+      line-height:1.7;
+      color:rgba(255,255,255,.9);
+      font-size:.95rem;
+    "></div>
+  </div>
+</div>
+
+<style>
+  @keyframes glow {
+    0%, 100% { box-shadow:0 0 40px rgba(255,215,0,.35); }
+    50%       { box-shadow:0 0 70px rgba(255,215,0,.7); }
+  }
+  #wheel-canvas.spinning { animation: glow .4s ease-in-out infinite; }
+</style>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const TOKEN_KEY = 'santa_token';
+let token = null;
+let myId   = null;
+let myName = null;
+let assignedReceiverId   = null;
+let assignedReceiverName = null;
+let participants = [];
+let spinning = false;
+let alreadySpun = false;
+
+// ── Wheel colours (Christmas palette) ────────────────────────────────────────
+const COLORS = [
+  '#c1121f','#2d6a4f','#e6a800','#1a4a2e',
+  '#8b0000','#40916c','#ffd700','#1b4332',
+  '#dc2626','#166534','#ca8a04','#14532d',
+  '#ef4444','#15803d','#eab308','#052e16',
+];
+
+// ── Draw wheel ────────────────────────────────────────────────────────────────
+function drawWheel(names, highlightIndex){
+  const canvas = document.getElementById('wheel-canvas');
+  const ctx    = canvas.getContext('2d');
+  const cx = canvas.width/2, cy = canvas.height/2;
+  const R  = Math.min(cx, cy) - 8;
+  const n  = names.length;
+  const arc= (2*Math.PI)/n;
+
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  names.forEach((name,i)=>{
+    const start = i*arc - Math.PI/2;
+    const end   = start+arc;
+    const color = COLORS[i % COLORS.length];
+    const isHL  = (i === highlightIndex);
+
+    // Slice
+    ctx.beginPath();
+    ctx.moveTo(cx,cy);
+    ctx.arc(cx,cy, isHL ? R+6 : R, start, end);
+    ctx.closePath();
+    ctx.fillStyle = isHL ? '#ffe87c' : color;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.25)';
+    ctx.lineWidth   = 2;
+    ctx.stroke();
+
+    // Label
+    ctx.save();
+    ctx.translate(cx,cy);
+    ctx.rotate(start + arc/2);
+    ctx.textAlign    = 'right';
+    ctx.textBaseline = 'middle';
+    const fontSize   = Math.min(13, Math.max(8, Math.floor(400/(n*0.9))));
+    ctx.font         = `600 ${fontSize}px 'Segoe UI', system-ui, sans-serif`;
+    ctx.fillStyle    = isHL ? '#1a4a2e' : '#fff';
+    ctx.shadowColor  = 'rgba(0,0,0,.5)';
+    ctx.shadowBlur   = 3;
+    const label = name.length>18 ? name.slice(0,16)+'…' : name;
+    ctx.fillText(label, R-12, 0);
+    ctx.restore();
+  });
+
+  // Centre circle
+  ctx.beginPath();
+  ctx.arc(cx,cy,28,0,2*Math.PI);
+  ctx.fillStyle = '#ffe87c';
+  ctx.fill();
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth   = 3;
+  ctx.stroke();
+  ctx.font='bold 20px serif';
+  ctx.fillStyle='#1a4a2e';
+  ctx.textAlign='center';
+  ctx.textBaseline='middle';
+  ctx.fillText('🎅',cx,cy+1);
+}
+
+// ── Spin animation ────────────────────────────────────────────────────────────
+function animateSpin(names, targetIndex, onDone){
+  const canvas = document.getElementById('wheel-canvas');
+  const n      = names.length;
+  const arc    = 360 / n;
+
+  // We want the wheel to stop so targetIndex slice is under the top pointer.
+  // The pointer is at top (0 deg from visual 12-o'clock).
+  // Each slice starts at i*arc - 90 degrees (we draw from -PI/2).
+  // Target slice centre = targetIndex*arc + arc/2 - 90 degrees from 0.
+  // We want that to end at 0 degrees (pointer), so:
+  //   finalRotation % 360 = -(targetIndex*arc + arc/2 - 90) mod 360
+  const targetAngle = -((targetIndex * arc + arc/2 - 90)) % 360;
+  const extra       = targetAngle < 0 ? targetAngle + 360 : targetAngle;
+
+  // 5-10 full rotations + land on target
+  const spins    = 7 + Math.floor(Math.random()*4);
+  const totalDeg = spins*360 + extra;
+  const duration = 5000; // ms
+  const startTs  = performance.now();
+  let   current  = 0;
+
+  canvas.classList.add('spinning');
+
+  function easeOut(t){ return 1 - Math.pow(1-t, 4); }
+
+  function frame(ts){
+    const elapsed  = ts - startTs;
+    const progress = Math.min(elapsed / duration, 1);
+    current        = easeOut(progress) * totalDeg;
+
+    // Which slice is under pointer at current rotation?
+    const visual = ((current % 360) + 360) % 360;
+    // Pointer at top; equivalent slot index
+    const slotAngle = (90 - visual % 360 + 360) % 360;
+    const hoveredIndex = Math.floor(slotAngle / arc) % n;
+
+    drawWheelRotated(names, current, hoveredIndex);
+
+    if(progress < 1){
+      requestAnimationFrame(frame);
+    } else {
+      canvas.classList.remove('spinning');
+      drawWheelRotated(names, current, targetIndex);
+      onDone();
+    }
+  }
+  requestAnimationFrame(frame);
+}
+
+function drawWheelRotated(names, degrees, highlightIndex){
+  const canvas = document.getElementById('wheel-canvas');
+  const ctx    = canvas.getContext('2d');
+  const cx = canvas.width/2, cy = canvas.height/2;
+  const R  = Math.min(cx, cy) - 8;
+  const n  = names.length;
+  const arc= (2*Math.PI)/n;
+  const rot= degrees * Math.PI / 180;
+
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  names.forEach((name,i)=>{
+    const start = i*arc - Math.PI/2 + rot;
+    const end   = start+arc;
+    const color = COLORS[i % COLORS.length];
+    const isHL  = (i === highlightIndex);
+
+    ctx.beginPath();
+    ctx.moveTo(cx,cy);
+    ctx.arc(cx,cy, isHL ? R+5 : R, start, end);
+    ctx.closePath();
+    ctx.fillStyle    = isHL ? '#ffe87c' : color;
+    ctx.fill();
+    ctx.strokeStyle  = 'rgba(255,255,255,.25)';
+    ctx.lineWidth    = 2;
+    ctx.stroke();
+
+    ctx.save();
+    ctx.translate(cx,cy);
+    ctx.rotate(start + arc/2);
+    ctx.textAlign    = 'right';
+    ctx.textBaseline = 'middle';
+    const fontSize   = Math.min(13, Math.max(8, Math.floor(400/(n*0.9))));
+    ctx.font         = `600 ${fontSize}px 'Segoe UI', system-ui, sans-serif`;
+    ctx.fillStyle    = isHL ? '#1a4a2e' : '#fff';
+    ctx.shadowColor  = 'rgba(0,0,0,.5)';
+    ctx.shadowBlur   = 3;
+    const label = name.length>18 ? name.slice(0,16)+'…' : name;
+    ctx.fillText(label, R-12, 0);
+    ctx.restore();
+  });
+
+  ctx.beginPath();
+  ctx.arc(cx,cy,28,0,2*Math.PI);
+  ctx.fillStyle = '#ffe87c';
+  ctx.fill();
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth   = 3;
+  ctx.stroke();
+  ctx.font='bold 20px serif';
+  ctx.fillStyle='#1a4a2e';
+  ctx.textAlign='center';
+  ctx.textBaseline='middle';
+  ctx.fillText('🎅',cx,cy+1);
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', async ()=>{
+  token = localStorage.getItem(TOKEN_KEY);
+
+  // Check gates
+  const statusRes = await fetch('/api/status');
+  const status    = await statusRes.json();
+
+  if(!token){
+    show('gate-unregistered'); return;
+  }
+  if(!status.reveal_time_reached){
+    show('gate-early'); return;
+  }
+  if(!status.assignments_locked){
+    show('gate-no-assignments'); return;
+  }
+
+  // Validate token
+  try{
+    const me = await (await fetch('/api/me', {headers:{'X-Token': token}})).json();
+    myId   = me.id;
+    myName = me.name;
+  } catch(e){
+    show('gate-unregistered'); return;
+  }
+
+  // Load participants for wheel
+  const pRes = await fetch('/api/participants');
+  const pData= await pRes.json();
+  participants = pData.participants;
+
+  drawWheel(participants);
+  document.getElementById('user-name').textContent = myName;
+  show('reveal-main');
+
+  // Check if already spun (attempt silently)
+  await checkAlreadySpun();
+
+  document.getElementById('spin-btn').addEventListener('click', doSpin);
+  document.getElementById('wishlist-btn').addEventListener('click', showWishlist);
+});
+
+async function checkAlreadySpun(){
+  // Read-only check — does NOT mark revealed, safe to call on page load
+  try{
+    const res  = await fetch('/api/my-assignment', {
+      headers:{'X-Token': token}
+    });
+    if(!res.ok) return; // not yet revealed, nothing to show
+    const data = await res.json();
+    if(data.revealed){
+      assignedReceiverId   = data.receiver_id;
+      assignedReceiverName = data.receiver_name;
+      alreadySpun = true;
+      showResult();
+      disableSpinBtn('Already revealed ✓');
+    }
+  }catch(e){}
+}
+
+async function doSpin(){
+  if(spinning) return;
+  spinning = true;
+  document.getElementById('spin-btn').disabled = true;
+  document.getElementById('spin-spinner').classList.add('show');
+
+  try{
+    const res  = await fetch('/api/spin', {
+      method:'POST',
+      headers:{'Content-Type':'application/json', 'X-Token': token},
+      body: JSON.stringify({token})
+    });
+    const data = await res.json();
+
+    if(!res.ok){
+      alert(data.error || 'Error spinning. Try again.');
+      document.getElementById('spin-btn').disabled = false;
+      spinning = false;
+      document.getElementById('spin-spinner').classList.remove('show');
+      return;
+    }
+
+    assignedReceiverId   = data.receiver_id;
+    assignedReceiverName = data.receiver_name;
+
+    document.getElementById('spin-spinner').classList.remove('show');
+
+    // Find the target index in participants array
+    const targetIdx = participants.findIndex(n => n === assignedReceiverName);
+
+    animateSpin(participants, targetIdx < 0 ? 0 : targetIdx, ()=>{
+      showResult();
+      disableSpinBtn('Spun ✓');
+    });
+
+  }catch(e){
+    alert('Network error. Please try again.');
+    document.getElementById('spin-btn').disabled = false;
+    spinning = false;
+    document.getElementById('spin-spinner').classList.remove('show');
+  }
+}
+
+function showResult(){
+  document.getElementById('result-name').textContent = assignedReceiverName;
+  document.getElementById('result-card').style.display = 'block';
+  document.getElementById('result-card').scrollIntoView({behavior:'smooth', block:'center'});
+}
+
+function disableSpinBtn(label){
+  const btn = document.getElementById('spin-btn');
+  btn.disabled = true;
+  btn.textContent = label;
+}
+
+async function showWishlist(){
+  const btn = document.getElementById('wishlist-btn');
+  btn.disabled = true;
+  btn.textContent = 'Loading...';
+
+  try{
+    const res  = await fetch(`/api/wishlist/${assignedReceiverId}`, {
+      headers: {'X-Token': token}
+    });
+    const data = await res.json();
+
+    if(!res.ok){
+      alert(data.error || 'Could not load wishlist.');
+      btn.disabled = false;
+      btn.textContent = 'View Their Wishlist ❤️';
+      return;
+    }
+
+    document.getElementById('wl-name').textContent = data.name;
+    document.getElementById('wl-text').textContent = data.wishlist;
+    document.getElementById('wishlist-card').style.display = 'block';
+    document.getElementById('wishlist-card').scrollIntoView({behavior:'smooth', block:'center'});
+    btn.textContent = 'Wishlist Loaded ❤️';
+  }catch(e){
+    alert('Network error. Please try again.');
+    btn.disabled = false;
+    btn.textContent = 'View Their Wishlist ❤️';
+  }
+}
+
+function show(id){
+  document.getElementById(id).style.display = 'block';
+}
+</script>
+{% endblock %}

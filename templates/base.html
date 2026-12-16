@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>{% block title %}Christmas Secret Santa 2026{% endblock %}</title>
+  <style>
+    /* ── Reset ── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --green-dark: #1a4a2e;
+      --green:      #2d6a4f;
+      --green-mid:  #40916c;
+      --green-light:#74c69d;
+      --red:        #c1121f;
+      --red-dark:   #8b0000;
+      --gold:       #ffd700;
+      --gold-light: #ffe87c;
+      --cream:      #fdf6ec;
+      --white:      #ffffff;
+      --text-dark:  #1a1a2e;
+      --shadow:     rgba(0,0,0,.35);
+    }
+    html, body { height: 100%; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body {
+      background: var(--green-dark);
+      color: var(--cream);
+      min-height: 100vh;
+      position: relative;
+      overflow-x: hidden;
+    }
+
+    /* ── Snow ── */
+    #snow-canvas {
+      position: fixed; top: 0; left: 0;
+      width: 100%; height: 100%;
+      pointer-events: none; z-index: 0;
+    }
+
+    /* ── Layout ── */
+    .page-wrap {
+      position: relative; z-index: 1;
+      min-height: 100vh;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: flex-start;
+      padding: 2rem 1rem 4rem;
+    }
+
+    /* ── Card ── */
+    .card {
+      background: rgba(255,255,255,.07);
+      border: 1px solid rgba(255,255,255,.15);
+      backdrop-filter: blur(10px);
+      border-radius: 20px;
+      padding: 2.5rem 2rem;
+      width: 100%; max-width: 540px;
+      box-shadow: 0 8px 40px var(--shadow);
+    }
+    .card-wide { max-width: 780px; }
+
+    /* ── Typography ── */
+    h1 {
+      font-size: clamp(1.8rem, 5vw, 2.6rem);
+      font-weight: 800;
+      color: var(--gold);
+      text-shadow: 0 2px 10px rgba(0,0,0,.5);
+      text-align: center;
+      line-height: 1.2;
+      margin-bottom: .5rem;
+    }
+    h2 {
+      font-size: clamp(1.1rem, 3vw, 1.5rem);
+      font-weight: 600;
+      color: var(--green-light);
+      text-align: center;
+      margin-bottom: 1.5rem;
+    }
+    .subtitle {
+      text-align: center;
+      color: rgba(255,255,255,.75);
+      font-size: .95rem;
+      margin-bottom: 1.5rem;
+    }
+
+    /* ── Form ── */
+    .form-group { margin-bottom: 1.2rem; }
+    label {
+      display: block;
+      font-weight: 600;
+      font-size: .88rem;
+      color: var(--gold-light);
+      margin-bottom: .4rem;
+    }
+    input[type="text"], textarea {
+      width: 100%;
+      padding: .75rem 1rem;
+      background: rgba(255,255,255,.1);
+      border: 1.5px solid rgba(255,255,255,.2);
+      border-radius: 10px;
+      color: var(--white);
+      font-size: 1rem;
+      font-family: inherit;
+      transition: border-color .2s, background .2s;
+      outline: none;
+    }
+    input[type="text"]:focus, textarea:focus {
+      border-color: var(--gold);
+      background: rgba(255,255,255,.15);
+    }
+    input::placeholder, textarea::placeholder { color: rgba(255,255,255,.4); }
+    textarea { resize: vertical; min-height: 110px; }
+
+    /* ── Buttons ── */
+    .btn {
+      display: inline-block;
+      padding: .8rem 1.8rem;
+      border: none; border-radius: 50px;
+      font-size: 1rem; font-weight: 700;
+      cursor: pointer; transition: transform .15s, box-shadow .15s;
+      text-decoration: none; text-align: center;
+    }
+    .btn:hover  { transform: translateY(-2px); box-shadow: 0 6px 20px var(--shadow); }
+    .btn:active { transform: translateY(0);    box-shadow: none; }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--red), var(--red-dark));
+      color: var(--white);
+      box-shadow: 0 4px 15px rgba(193,18,31,.5);
+    }
+    .btn-gold {
+      background: linear-gradient(135deg, var(--gold), #e6a800);
+      color: var(--text-dark);
+      box-shadow: 0 4px 15px rgba(255,215,0,.4);
+    }
+    .btn-green {
+      background: linear-gradient(135deg, var(--green-mid), var(--green));
+      color: var(--white);
+    }
+    .btn-block { width: 100%; display: block; }
+    .btn:disabled {
+      opacity: .5; cursor: not-allowed;
+      transform: none; box-shadow: none;
+    }
+
+    /* ── Alerts ── */
+    .alert {
+      padding: .9rem 1.2rem;
+      border-radius: 12px;
+      font-size: .92rem;
+      margin-top: 1rem;
+      display: none;
+    }
+    .alert.show { display: block; }
+    .alert-success {
+      background: rgba(74, 193, 100, .2);
+      border: 1px solid #4ac164;
+      color: #a8f0ba;
+    }
+    .alert-error {
+      background: rgba(220, 53, 69, .2);
+      border: 1px solid #dc3545;
+      color: #f8a4ac;
+    }
+    .alert-info {
+      background: rgba(100, 180, 255, .15);
+      border: 1px solid rgba(100,180,255,.4);
+      color: #a8d8ff;
+    }
+
+    /* ── Counter badge ── */
+    .counter-badge {
+      display: flex; align-items: center; justify-content: center; gap: .5rem;
+      padding: .6rem 1.2rem;
+      background: rgba(255,215,0,.12);
+      border: 1px solid rgba(255,215,0,.35);
+      border-radius: 50px;
+      color: var(--gold-light);
+      font-size: .9rem; font-weight: 600;
+      margin-bottom: 1.5rem;
+    }
+
+    /* ── Spinner ── */
+    .spinner {
+      width: 28px; height: 28px;
+      border: 3px solid rgba(255,255,255,.2);
+      border-top-color: var(--gold);
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+      display: none;
+    }
+    .spinner.show { display: inline-block; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Decorations ── */
+    .deco-top {
+      text-align: center;
+      font-size: 3.5rem;
+      margin-bottom: 1rem;
+      animation: bounce 2s ease-in-out infinite;
+    }
+    @keyframes bounce {
+      0%, 100% { transform: translateY(0); }
+      50%       { transform: translateY(-8px); }
+    }
+
+    /* ── Responsive ── */
+    @media (max-width: 480px) {
+      .card { padding: 1.8rem 1.2rem; }
+      h1    { font-size: 1.6rem; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="snow-canvas"></canvas>
+  <div class="page-wrap">
+    {% block content %}{% endblock %}
+  </div>
+
+  <script>
+  /* ── Falling snow ── */
+  (function(){
+    const canvas = document.getElementById('snow-canvas');
+    const ctx = canvas.getContext('2d');
+    let flakes = [];
+
+    function resize(){
+      canvas.width  = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    resize();
+    window.addEventListener('resize', resize);
+
+    for(let i=0;i<120;i++){
+      flakes.push({
+        x: Math.random()*window.innerWidth,
+        y: Math.random()*window.innerHeight,
+        r: Math.random()*3+1,
+        d: Math.random()*1.5+0.5,
+        s: Math.random()*0.8+0.3
+      });
+    }
+
+    function draw(){
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      ctx.fillStyle='rgba(255,255,255,0.75)';
+      ctx.beginPath();
+      flakes.forEach(f=>{
+        ctx.moveTo(f.x,f.y);
+        ctx.arc(f.x,f.y,f.r,0,Math.PI*2);
+      });
+      ctx.fill();
+      flakes.forEach(f=>{
+        f.y += f.d;
+        f.x += Math.sin(f.y/50)*f.s;
+        if(f.y>canvas.height+5){
+          f.y=-5; f.x=Math.random()*canvas.width;
+        }
+        if(f.x>canvas.width+5) f.x=0;
+        if(f.x<-5) f.x=canvas.width;
+      });
+      requestAnimationFrame(draw);
+    }
+    // Respect reduced motion
+    if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches) draw();
+  })();
+  </script>
+
+  {% block scripts %}{% endblock %}
+</body>
+</html>

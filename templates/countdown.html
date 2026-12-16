@@ -1,0 +1,174 @@
+{% extends "base.html" %}
+{% block title %}Countdown – Christmas Secret Santa 2026{% endblock %}
+
+{% block content %}
+<div class="deco-top">🎅</div>
+<div class="card" style="max-width:600px;">
+  <h1 id="page-heading">The Secret Santa Reveal Is Coming!</h1>
+  <h2 id="page-sub"></h2>
+
+  <!-- Countdown -->
+  <div id="countdown-section">
+    <div id="timer" style="
+      display:flex; justify-content:center; gap:1rem;
+      flex-wrap:wrap; margin:1.5rem 0 2rem;
+    ">
+      <div class="time-unit" id="days-box">
+        <span class="time-num" id="days">--</span>
+        <span class="time-lbl">Days</span>
+      </div>
+      <div class="time-sep">:</div>
+      <div class="time-unit" id="hours-box">
+        <span class="time-num" id="hours">--</span>
+        <span class="time-lbl">Hours</span>
+      </div>
+      <div class="time-sep">:</div>
+      <div class="time-unit" id="minutes-box">
+        <span class="time-num" id="minutes">--</span>
+        <span class="time-lbl">Minutes</span>
+      </div>
+      <div class="time-sep">:</div>
+      <div class="time-unit" id="seconds-box">
+        <span class="time-num" id="seconds">--</span>
+        <span class="time-lbl">Seconds</span>
+      </div>
+    </div>
+
+    <p style="text-align:center; color:rgba(255,255,255,.75); font-size:.95rem; line-height:1.6;">
+      Come back on <strong style="color:var(--gold);">22 December 2026</strong>
+      to discover who your Secret Santa recipient is!
+    </p>
+  </div>
+
+  <!-- Reveal ready section (shown when time reached + assignments locked) -->
+  <div id="reveal-section" style="display:none; text-align:center;">
+    <p style="color:var(--gold-light); font-size:1.05rem; margin-bottom:1.5rem;">
+      The moment has arrived! 🎉
+    </p>
+    <a href="/reveal" class="btn btn-gold" style="font-size:1.1rem; padding:1rem 2.5rem;">
+      🎡 Spin the Wheel!
+    </a>
+  </div>
+
+  <!-- Assignments not yet generated -->
+  <div id="waiting-admin" style="display:none; text-align:center; margin-top:1rem;">
+    <div class="alert alert-info show">
+      ⏳ Assignments are being prepared by the admin. Check back soon!
+    </div>
+  </div>
+</div>
+
+<!-- Login hint if not registered -->
+<div class="card" id="not-registered-hint" style="max-width:600px; margin-top:1.5rem; display:none; text-align:center;">
+  <p style="color:var(--gold-light); font-weight:600;">Not registered yet?</p>
+  <a href="/" class="btn btn-primary" style="margin-top:1rem;">← Register Now</a>
+</div>
+
+<style>
+  .time-unit {
+    display:flex; flex-direction:column; align-items:center;
+    background: rgba(255,255,255,.08);
+    border: 1px solid rgba(255,255,255,.18);
+    border-radius: 16px;
+    padding: 1rem 1.4rem;
+    min-width: 80px;
+  }
+  .time-num {
+    font-size: clamp(2rem, 7vw, 3.2rem);
+    font-weight: 900;
+    color: var(--gold);
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  .time-lbl {
+    font-size: .72rem;
+    font-weight: 600;
+    color: rgba(255,255,255,.55);
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    margin-top: .3rem;
+  }
+  .time-sep {
+    font-size: 2.5rem;
+    font-weight: 900;
+    color: var(--gold);
+    align-self: center;
+    padding-bottom: .8rem;
+  }
+  @media(max-width:420px){
+    .time-sep { display:none; }
+    .time-unit { min-width:65px; padding:.8rem .9rem; }
+  }
+</style>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const TOKEN_KEY = 'santa_token';
+
+// Reveal target: 22 Dec 2026, 09:00:00 IST
+// IST = UTC+5:30
+const REVEAL_UTC = Date.UTC(2026, 11, 22, 3, 30, 0); // month is 0-indexed
+
+function pad(n){ return String(n).padStart(2,'0'); }
+
+async function checkStatus(){
+  const res  = await fetch('/api/status');
+  return res.json();
+}
+
+function startCountdown(revealUTC, onExpire){
+  const tick = ()=>{
+    const now  = Date.now();
+    const diff = revealUTC - now;
+    if(diff <= 0){ onExpire(); return; }
+    const d = Math.floor(diff / 86400000);
+    const h = Math.floor((diff % 86400000) / 3600000);
+    const m = Math.floor((diff %  3600000) /   60000);
+    const s = Math.floor((diff %    60000) /    1000);
+    document.getElementById('days').textContent    = pad(d);
+    document.getElementById('hours').textContent   = pad(h);
+    document.getElementById('minutes').textContent = pad(m);
+    document.getElementById('seconds').textContent = pad(s);
+    setTimeout(tick, 1000);
+  };
+  tick();
+}
+
+document.addEventListener('DOMContentLoaded', async ()=>{
+  const token = localStorage.getItem(TOKEN_KEY);
+  if(!token){
+    document.getElementById('not-registered-hint').style.display = 'block';
+  } else {
+    // Validate token silently
+    try {
+      const r = await fetch('/api/me', {headers:{'X-Token': token}});
+      if(!r.ok) document.getElementById('not-registered-hint').style.display = 'block';
+    } catch(e){}
+  }
+
+  const status = await checkStatus();
+  document.getElementById('page-sub').textContent =
+    `🎄 ${status.count} participant${status.count!==1?'s':''} registered`;
+
+  if(status.reveal_time_reached){
+    document.getElementById('countdown-section').style.display = 'none';
+    if(status.assignments_locked){
+      document.getElementById('reveal-section').style.display  = 'block';
+    } else {
+      document.getElementById('waiting-admin').style.display   = 'block';
+    }
+  } else {
+    startCountdown(REVEAL_UTC, async ()=>{
+      document.getElementById('countdown-section').style.display = 'none';
+      const s2 = await checkStatus();
+      if(s2.assignments_locked){
+        document.getElementById('reveal-section').style.display = 'block';
+      } else {
+        document.getElementById('waiting-admin').style.display  = 'block';
+      }
+    });
+  }
+});
+</script>
+{% endblock %}

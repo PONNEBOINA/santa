@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% block title %}Register – Christmas Secret Santa 2026{% endblock %}
+
+{% block content %}
+<div class="deco-top">🎄</div>
+<div class="card">
+  <h1>Christmas Secret Santa 2026 🎄</h1>
+  <h2>Share your wishes, spread some happiness!</h2>
+
+  <div class="counter-badge" id="counter-badge">
+    🎅 <span id="counter-text">Loading...</span>
+  </div>
+
+  <!-- Already-registered view (hidden by default) -->
+  <div id="already-registered" style="display:none; text-align:center;">
+    <div style="font-size:3rem; margin-bottom:1rem;">✅</div>
+    <p style="color:var(--green-light); font-size:1.1rem; font-weight:600;">
+      You're already registered, <span id="reg-name"></span>!
+    </p>
+    <p class="subtitle" style="margin-top:.5rem;">
+      You'll be redirected to the countdown...
+    </p>
+    <a href="/countdown" class="btn btn-gold" style="margin-top:1.2rem;">
+      Go to Countdown →
+    </a>
+  </div>
+
+  <!-- Registration form -->
+  <form id="reg-form">
+    <div class="form-group">
+      <label for="name">Full Name</label>
+      <input type="text" id="name" name="name"
+             placeholder="e.g. Sarah Johnson"
+             maxlength="100" autocomplete="off" required/>
+    </div>
+    <div class="form-group">
+      <label for="wishlist">Christmas Wishlist 🎁</label>
+      <textarea id="wishlist" name="wishlist"
+                placeholder="Tell Santa what you'd love to receive..."
+                maxlength="2000" required></textarea>
+      <small style="color:rgba(255,255,255,.45); font-size:.78rem;">
+        Your wishlist is private – only your Secret Santa will see it.
+      </small>
+    </div>
+
+    <div style="display:flex; align-items:center; gap:1rem; margin-top:1.5rem;">
+      <button type="submit" class="btn btn-primary btn-block" id="submit-btn">
+        🎁 Register for Secret Santa
+      </button>
+      <div class="spinner" id="spinner"></div>
+    </div>
+
+    <div class="alert alert-success" id="alert-success"></div>
+    <div class="alert alert-error"   id="alert-error"></div>
+  </form>
+
+  <!-- Closed state -->
+  <div id="closed-state" style="display:none; text-align:center;">
+    <div style="font-size:3rem; margin-bottom:1rem;">🔒</div>
+    <p style="color:var(--gold-light); font-weight:600; font-size:1.05rem;">
+      Registration is closed.
+    </p>
+    <p class="subtitle" style="margin-top:.5rem;">
+      The admin has closed registration. Check back closer to the reveal date.
+    </p>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const TOKEN_KEY = 'santa_token';
+const NAME_KEY  = 'santa_name';
+
+async function loadStatus(){
+  const res  = await fetch('/api/status');
+  const data = await res.json();
+  const badge = document.getElementById('counter-text');
+  badge.textContent = `${data.count} participant${data.count!==1?'s':''} registered`;
+
+  if(!data.registration_open){
+    document.getElementById('reg-form').style.display   = 'none';
+    document.getElementById('closed-state').style.display = 'block';
+  }
+}
+
+async function checkExisting(){
+  const token = localStorage.getItem(TOKEN_KEY);
+  if(!token) return false;
+  try{
+    const res  = await fetch('/api/me', {headers:{'X-Token': token}});
+    if(!res.ok){ localStorage.removeItem(TOKEN_KEY); return false; }
+    const data = await res.json();
+    document.getElementById('reg-form').style.display            = 'none';
+    document.getElementById('already-registered').style.display  = 'block';
+    document.getElementById('reg-name').textContent              = data.name;
+    setTimeout(()=>{ window.location.href='/countdown'; }, 2500);
+    return true;
+  }catch(e){ return false; }
+}
+
+document.addEventListener('DOMContentLoaded', async ()=>{
+  loadStatus();
+  const existing = await checkExisting();
+  if(existing) return;
+
+  document.getElementById('reg-form').addEventListener('submit', async e=>{
+    e.preventDefault();
+    const name     = document.getElementById('name').value.trim();
+    const wishlist = document.getElementById('wishlist').value.trim();
+    const btn      = document.getElementById('submit-btn');
+    const spinner  = document.getElementById('spinner');
+    const ok       = document.getElementById('alert-success');
+    const err      = document.getElementById('alert-error');
+
+    ok.classList.remove('show');
+    err.classList.remove('show');
+    btn.disabled = true;
+    spinner.classList.add('show');
+
+    try{
+      const res  = await fetch('/api/register', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({name, wishlist})
+      });
+      const data = await res.json();
+
+      if(!res.ok){
+        err.textContent = data.error || 'Registration failed.';
+        err.classList.add('show');
+        btn.disabled = false;
+      } else {
+        localStorage.setItem(TOKEN_KEY, data.token);
+        localStorage.setItem(NAME_KEY,  data.name);
+        ok.textContent = `🎉 Welcome, ${data.name}! You're registered. Redirecting...`;
+        ok.classList.add('show');
+        document.getElementById('counter-text').textContent =
+          `${data.count} participant${data.count!==1?'s':''} registered`;
+        setTimeout(()=>{ window.location.href='/countdown'; }, 2000);
+      }
+    }catch(e){
+      err.textContent = 'Network error. Please try again.';
+      err.classList.add('show');
+      btn.disabled = false;
+    } finally {
+      spinner.classList.remove('show');
+    }
+  });
+});
+</script>
+{% endblock %}
